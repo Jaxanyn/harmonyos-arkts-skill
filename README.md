@@ -22,7 +22,7 @@
 
 Ark 面向原生 HarmonyOS Stage / ArkTS 工程，提供一个总入口和九个专项技能。
 
-它复用项目现有架构，以官方文档、当前 SDK 和实际检查结果为依据。Ark 不绑定行业或业务项目，也不替代官方文档、SDK 或 DevEco 工具。
+Ark 复用项目现有架构，结合官方文档、当前 SDK 和实际检查结果提供指导。Ark 不绑定行业或业务项目，也不替代官方文档、SDK 或 DevEco 工具。
 
 ### 1. 选择入口
 
@@ -52,7 +52,7 @@ Ark 面向原生 HarmonyOS Stage / ArkTS 工程，提供一个总入口和九个
 先只读分析，不修改文件、不运行测试或构建。
 ```
 
-结果应包含项目结构、影响范围和建议技能。这些名称是 Skill 入口，不是终端命令。支持显式调用的宿主可使用 `$ark`；其他宿主可读取根 [SKILL.md](SKILL.md)，再按链接加载专项指导。
+分析结果应说明项目结构、影响范围和建议使用的技能。这些名称是 Skill 入口，不是终端命令。支持显式调用的宿主可使用 `$ark`；其他宿主可读取根 [SKILL.md](SKILL.md)，再按链接加载专项指导。
 
 <details>
 <summary>设备验证：快速路径</summary>
@@ -71,7 +71,7 @@ python -B -m ark_device.project prepare --project "<工程绝对路径>"
 python -B -m ark_device.project run --project "<工程绝对路径>" --seconds 30
 ```
 
-`prepare` 只读取工程配置并显示识别出的模块和 Ability；`run` 生成计划后执行构建、安装、启动和限时采集。未指定 `--output` 时，工程运行证据默认写入工程父目录的 `.ark-evidence`，避免将大 HAP 复制到系统临时盘。已安装 CLI 时可把前两条模块命令替换为 `ark-device doctor` 和 `ark-project prepare/run`。详细安装方式见 [ark-device 工具说明](tools/ark-device/README.md#本地安装包)。
+`prepare` 读取工程配置、生成本地计划文件，并显示识别出的模块和 Ability；它不构建或安装。`run` 生成计划后执行构建、安装、启动和限时采集。未指定 `--output` 时，工程运行证据默认写入工程父目录的 `.ark-evidence`，避免将大 HAP 复制到系统临时盘。已安装 CLI 时，可以分别使用 `ark-device doctor` 和 `ark-project prepare/run`，后者分别对应 `ark-project prepare`、`ark-project run`。详细安装方式见 [ark-device 工具说明](tools/ark-device/README.md#本地安装包)。
 
 也可以直接向 Agent 发起请求：
 
@@ -159,14 +159,14 @@ ark/
 
 1. **识别目标**：`ark` → `ark-scan`，确认工程、模块、product/target、Ability 和现有工具链。
 2. **运行采集**：`ark-check` 复用命令行构建、签名安装、启动和限时采集；已有安装包时可只启动采集。
-3. **分析修复**：按证据交给对应实现技能；日志报错不直接等于根因，修复后复测同一场景。
+3. **分析修复**：根据证据选择对应的实现技能；日志报错不一定是根因，修复后复测同一场景。
 4. **业务验收**：`ark-test` 定义预期，`ark-check` 汇总实际结果；进程存在或没有错误日志不等于业务通过。
 
 结果包括阶段报告、构建日志和目标进程日志（按实际执行生成）。报告含本地路径和标识，分享前检查。`ark-project run` 默认将证据写入工程父目录的 `.ark-evidence`；需要其他位置时，以 `--output` 指向一个新的、空间充足的目录。详见[工程到真机流程](references/project-device-workflow.md)、[报告判读](references/device-cli.md)和[离线业务验收](references/offline-business-acceptance.md)。
 
 ### 日志过滤与无界面验收
 
-高频工程可使用 `--level E,W`、`--tag <标签列表>` 或 `--regex <正则>` 缩小设备端采集范围，减少丢行。过滤掉的日志不属于本次观察范围，不能据此判断不存在问题。
+日志量较大时，可使用 `--level E,W`、`--tag <标签列表>` 或 `--regex <正则>` 缩小设备端采集范围，减少丢行。过滤掉的日志不属于本次观察范围，不能据此判断不存在问题。
 
 `--acceptance <文件.json>` 可声明本次窗口内的稳定进程、必须出现的日志和禁止出现的日志。日志完整且全部条件满足时为 `passed`；出现禁止项、缺少必需项或进程不稳定时为 `failed`；采集丢行、截断或不完整时为 `blocked`。它不操作 UI，`passed` 不代表页面、地图渲染或完整业务流程已经验收。完整配置见 [ark-device 工具说明](tools/ark-device/README.md#无界面验收)。
 
@@ -221,9 +221,9 @@ ark/
 | 项目与版本 | 面向原生 Stage / ArkTS，以目标 SDK 为准；ArkUI V1/V2 不等于 ArkTS 语言版本。不自动转换 FA、Web 或后端项目 |
 | 离线或无设备 | 可分析源码、配置和本地 SDK，执行环境支持且获授权的检查；缺失的文档或运行证据标为未知或未执行 |
 | 宿主 | 需要读取本地 Markdown 的 Agent，不强制特定 MCP；脚本使用 Python 3.10+ 标准库。跨平台、跨宿主和安装器兼容性未完整实测 |
-| 包检查记录 | 根技能包 17 项通过，1 项因主机无法创建符号链接而跳过；设备工具 59 项模拟测试通过；隐私与差异空白检查通过 |
+| 本地检查记录（2026-12-14） | 根技能包共 60 项，59 项通过，1 项因主机无法创建符号链接而跳过。设备工具 66 项模拟测试通过。隐私和差异空白检查通过。本轮未操作设备 |
 | 真机记录 | 可选设备工具已在同一 Windows 工具链和一台 USB 真机上完成两个 Stage 工程的构建、安装、启动及采集；YinMap 的低噪声、无界面稳定进程断言通过，不代表地图渲染或全部业务通过 |
-| 尚未验证 | 模型行为评估、真实 Android 迁移、其他操作系统、多物理设备、复杂多 HAP/HSP 部署及全部 SDK 版本；模型评估须按 [行为验收场景](tests/skill-scenarios.md) 在隔离新上下文中记录。第二个工程通过不等于普遍兼容 |
+| 尚未完成的验证 | 已开展部分合成场景的模型评估，定位错误处理和页面重入提示仍有未解决问题；完整模型行为验收及 API 12 Native 真机验证尚未完成。真实 Android 迁移、其他操作系统、多物理设备、复杂多 HAP/HSP 部署及全部 SDK 版本仍未验证；模型评估须按 [行为验收场景](tests/skill-scenarios.md) 在隔离新上下文中记录。第二个工程通过不等于普遍兼容 |
 
 Ark 不要求额外账号或密钥，不将项目签名、证书、客户数据和生产配置存入技能包。仅读取任务相关内容，配置、依赖、数据、构建、安装及设备操作遵循实际授权范围，已有明确授权不重复确认。
 
@@ -323,7 +323,7 @@ python -B -m ark_device.project prepare --project "<absolute-project-path>"
 python -B -m ark_device.project run --project "<absolute-project-path>" --seconds 30
 ```
 
-`prepare` only reads configuration and shows the selected module and Ability. `run` creates a plan, then builds, installs, launches and captures bounded logs. Without `--output`, project-run evidence goes in `.ark-evidence` beside the project, avoiding a large HAP copy to the system temporary drive. With an installed CLI, use `ark-device doctor` and `ark-project prepare/run` instead. See [local installation](tools/ark-device/README.md#本地安装包) for package details.
+`prepare` reads the project configuration, writes a local plan file and shows the selected module and Ability; it does not build or install. `run` creates a plan, then builds, installs, launches and captures bounded logs. Without `--output`, project-run evidence goes in `.ark-evidence` beside the project, avoiding a large HAP copy to the system temporary drive. With an installed CLI, use `ark-device doctor` and `ark-project prepare/run` instead; the latter refers to the separate `ark-project prepare` and `ark-project run` commands. See [local installation](tools/ark-device/README.md#本地安装包) for package details.
 
 You can also give an Agent this request:
 
@@ -475,9 +475,9 @@ Details: [test design](references/testing-design.md) · [HarmonyOS test environm
 | Projects and versions | Native Stage / ArkTS, following the target SDK. ArkUI V1/V2 is not the ArkTS language version. No automatic conversion of FA, web or backend projects |
 | Offline or no device | Analyze source, config and local SDK declarations; run supported, authorized checks. Missing documentation or runtime evidence remains unknown or not-run |
 | Host | An agent that reads local Markdown; no mandatory MCP. Scripts use the Python 3.10+ standard library. Cross-platform, host and installer compatibility is not fully tested |
-| Package check record | 17 root-package tests passed; one skipped because the host cannot create symlinks. The device tool has 59 passing simulated tests. Privacy and diff whitespace checks passed |
+| Local checks (2026-12-14) | Of 60 root-package tests, 59 passed and one was skipped because the host cannot create symlinks. All 66 simulated device-tool tests passed. Privacy and diff whitespace checks passed. No device was used in this run |
 | Device evidence | The optional tool completed build/install/launch/capture for two Stage projects on one Windows toolchain and USB device. YinMap passed a low-noise no-UI stable-process assertion; this is not acceptance of map rendering or all application behavior |
-| Not yet verified | Model evaluations, real Android migrations, other operating systems, multiple physical devices, complex multi-HAP/HSP deployment and all SDK versions. Record model evaluations in isolated fresh contexts using the [behavioral acceptance scenarios](tests/skill-scenarios.md); two projects do not establish universal compatibility |
+| Incomplete verification | Partial synthetic model evaluations have exposed unresolved location error handling and page re-entry issues. Full model behavior acceptance and API 12 Native device verification remain incomplete. Real Android migrations, other operating systems, multiple physical devices, complex multi-HAP/HSP deployment and all SDK versions remain unverified. Record model evaluations in isolated fresh contexts using the [behavioral acceptance scenarios](tests/skill-scenarios.md); two projects do not establish universal compatibility |
 
 Ark requires no extra account or secret and does not store project signing, certificates, customer data or production configuration in the skill package. Read only task-relevant content. Configuration, dependencies, data, builds, installation and device operations follow the actual authorization scope; existing explicit authorization remains valid.
 

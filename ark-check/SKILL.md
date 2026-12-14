@@ -9,7 +9,7 @@ Build a verification manifest from the changed surface and the project's availab
 
 Read [verification.md](../references/verification.md) to select evidence and result states. First choose plan-only, run-checks, or failure-triage from the user's request. Record revision/dirty diff, affected module, product/target, build mode, and relevant toolchain version. A report about another revision or target is not current evidence.
 
-Use [ark-test](../ark-test/SKILL.md) to design or add tests, diagnose test defects, or organize a whole-project test sweep. Keep existing-check execution here. Reuse current focused results from ark-test when revision, target and environment still match.
+Use [ark-test](../ark-test/SKILL.md) to design or add tests, diagnose test defects, or organize a whole-project test sweep. Keep existing-check execution here. Apply [test records and history](../references/verification.md#test-records-and-history) before carrying focused results into the manifest. Cite each reused run separately from new executions. Explain any mismatch and refresh only the affected checks within scope.
 
 ## Plan or Run
 
@@ -47,7 +47,9 @@ For migration, use [migration acceptance](../references/migration-acceptance.md)
 | Changed surface | Evidence profile | Acceptance criterion | Discovered project command/check | Authorization needed | Result or remaining risk |
 | --- | --- | --- | --- | --- | --- |
 
-For each executed check, record sanitized command, working directory, target, exit code, actual assertion/test result, and evidence location. Use `passed`, `failed`, `blocked`, `not-run`, or `not-applicable`; qualify a pass when its environment is limited. An empty test selection, grepped symbol, successful package, or browser approximation is not a runtime behavior pass.
+For each executed check, record the sanitized command, working directory, target, runner exit code, actual assertion/test result and evidence location. Capture the runner's code immediately (in PowerShell, print `$LASTEXITCODE` directly after the native command). Label a wrapper's status separately. If the runner code is unavailable, report it as unknown.
+
+Use `passed`, `failed`, `blocked`, `not-run`, or `not-applicable`. Qualify a pass when its environment is limited. An empty test selection, grepped symbol, successful package, or browser approximation is not a runtime behavior pass.
 
 For failures, keep the first actionable diagnostic and route by the table above. Distinguish an existing baseline failure from a regression; if the baseline cannot be checked, say attribution is unknown. Fix only within the authorized implementation scope. After a fix, rerun the failing check and affected regression checks; stop when evidence is sufficient. Do not repeatedly rebuild an unchanged failure or make unrelated configuration edits.
 

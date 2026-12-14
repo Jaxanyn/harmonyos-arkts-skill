@@ -1,6 +1,6 @@
 ---
 name: ark-test
-description: Design, write, diagnose, or review tests for pure-native HarmonyOS Stage / ArkTS projects, including regression tests, deterministic async tests, and risk-ranked whole-project bug discovery. Use for missing tests, ineffective assertions, flaky tests, or project-wide test sweeps; use ark-check for running existing verification alone. Not for FA, Flutter, React Native, web, or backend projects.
+description: Design, write, diagnose, or review tests for pure-native HarmonyOS Stage / ArkTS projects, including ArkUI automation with UiTest, regression tests, deterministic tests for async events and lifecycle races, and risk-ranked whole-project bug discovery. Use for missing tests, ineffective assertions, flaky tests, or project-wide test sweeps. Use ark-check for running existing verification alone. Excludes FA, Flutter, React Native, web, and backend projects.
 ---
 
 # Ark Test
@@ -26,13 +26,21 @@ A test-writing or project-sweep request permits relevant test additions and focu
 4. Register and run the focused tests when authorized. Control time and completion order; release test resources. For bug fixes, reproduce before fixing when possible. For existing behavior, preserve the implementation and add independent tests; do not delete code to enforce TDD. New test-first work proceeds one behavior at a time.
 5. Classify failures before changing anything: product bug, test defect, environment failure, or unclear contract. Route authorized production fixes through [ark-check's failure ownership](../ark-check/SKILL.md). Rerun the affected checks after a fix, then stop when the selected evidence is sufficient.
 
+For UI automation, follow [ArkUI interaction checks](../references/testing-harmony.md#arkui-interaction-checks). Establish the starting state, act once on a unique target, then assert the effect from a fresh observation. When device work is excluded, do not enumerate devices or run a device-backed test.
+
+For [async events and lifecycle races](../references/testing-design.md#async-and-lifecycle), start observing before dispatch and match each completion to its owner and request. When the newest request wins, exercise both completion orders. Report the sequence and the first unexpected write, follow-up call or cleanup.
+
+When [prior test records](../references/verification.md#test-records-and-history) are available, use relevant failure triggers to select regressions. Recheck the current contract and prerequisites before reusing a successful path or result.
+
 For migration regressions, take the source contract and selected feature from [ark-migrate](../ark-migrate/SKILL.md) and follow [migration acceptance](../references/migration-acceptance.md). Write tests in the authorized target using independent expectations; do not equate copied Android behavior with correctness or target host tests with cross-platform runtime parity. Source builds/tests require separate execution scope.
 
 ## Completion
 
 Report behavior and contract source, chosen boundary, changed test files/registration, actual selected and executed counts, assertion result, and remaining risks. Reuse [verification](../references/verification.md) for commands, provenance and result states; do not maintain a second result vocabulary. Zero tests or template-only success does not verify the target behavior.
 
-Run focused tests directly under this skill; use ark-check for overall verification without rerunning unchanged successful checks. A blocked environment may still allow useful test source or a plan, but report it as unexecuted. Do not claim all bugs are found or full device compatibility from host tests.
+Run focused tests directly under this skill. Give ark-check the run and case references, initial failure and linked retest where applicable. Separate checks executed now from reused evidence. A blocked environment may still allow useful test source or a plan, but report it as unexecuted. Do not claim all bugs are found or full device compatibility from host tests.
+
+For UI cases report the initial state, action count, expected and observed final state, and any separate retention check. Identify the first failed or blocked step. Keep host simulations, UI runs and visual evidence distinct.
 
 Before protected configuration or public-interface changes, follow [shared boundaries](../references/harmony-risk-boundaries.md). Resolve version-sensitive APIs through [official evidence](../references/official-document-evidence.md). No dependency installation, SDK upgrade, production-only test hooks, or broad refactoring merely to make tests easier.
 

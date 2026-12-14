@@ -175,6 +175,11 @@ class CancellationTests(unittest.TestCase):
 
 
 class SessionTests(unittest.TestCase):
+    def test_no_config_skips_acceptance(self):
+        result = {'business_acceptance': 'not-run'}
+        evaluate_acceptance(None, result)
+        self.assertEqual(result, {'business_acceptance': 'not-run'})
+
     def test_no_ui_acceptance_reports_pass_fail_and_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -199,10 +204,60 @@ class SessionTests(unittest.TestCase):
     def test_no_ui_acceptance_rejects_invalid_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / 'acceptance.json'
-            config.write_text('{')
-            with self.assertRaises(DeviceError) as caught:
-                evaluate_acceptance(config, {'logs': {}})
-            self.assertEqual(caught.exception.code, 'INVALID_ACCEPTANCE_CONFIG')
+            log = Path(tmp) / 'target.log'
+            log.write_text('ready', encoding='utf-8')
+            logs = {'status': 'passed', 'lines': 1, 'truncated': False,
+                    'device_dropped_lines_observed': 0, 'path': str(log)}
+            invalid = [
+                None, '{', '[]', 'null', '{}', '{"require_stable_process": false}',
+                '{"required_log_patterns": [], "forbidden_log_patterns": []}',
+                '{"required_log_pattern": ["missing"]}',
+                '{"require_stable_process": true, "extra": 1}',
+                '{"required_log_patterns": ["missing"], "required_log_patterns": ["ready"]}',
+                '{"require_stable_process": 1}', '{"required_log_patterns": "ready"}',
+                '{"forbidden_log_patterns": [1]}', '{"required_log_patterns": [""]}',
+                '{"forbidden_log_patterns": ["  "]}', '{"required_log_patterns": ["["]}',
+                '{"required_log_patterns": ["(?a)(?u)ready"]}',
+                '{"forbidden_log_patterns": ["x{99999999999}"]}',
+                json.dumps({'required_log_patterns': ['ready'] * 11}),
+                json.dumps({'forbidden_log_patterns': ['x' * 257]}),
+            ]
+            for value in invalid:
+                with self.subTest(value=value):
+                    if value is not None:
+                        config.write_text(value, encoding='utf-8')
+                    else:
+                        config.unlink(missing_ok=True)
+                    result = {'logs': logs, 'business_acceptance': 'not-run',
+                              'process_observation': {'status': 'passed'}}
+                    with self.assertRaises(DeviceError) as caught:
+                        evaluate_acceptance(config, result)
+                    self.assertEqual(caught.exception.code, 'INVALID_ACCEPTANCE_CONFIG')
+                    self.assertEqual(result['business_acceptance'], 'not-run')
+                    self.assertNotIn('acceptance', result)
+
+    def test_no_ui_acceptance_single_rules_and_missing_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / 'acceptance.json'
+            log = Path(tmp) / 'target.log'
+            log.write_text('ready', encoding='utf-8')
+            logs = {'status': 'passed', 'lines': 1, 'truncated': False,
+                    'device_dropped_lines_observed': 0, 'path': str(log)}
+            for rules, process, changes, expected in [
+                ({'require_stable_process': True}, 'passed', {}, 'passed'),
+                ({'require_stable_process': True}, 'failed', {}, 'failed'),
+                ({'forbidden_log_patterns': ['crash']}, 'failed', {}, 'passed'),
+                ({'forbidden_log_patterns': ['rea.y']}, 'passed', {}, 'failed'),
+                ({'required_log_patterns': ['ready']}, 'passed', {'truncated': True}, 'blocked'),
+                ({'forbidden_log_patterns': ['crash']}, 'passed', {'lines': 0}, 'blocked'),
+            ]:
+                with self.subTest(rules=rules, process=process, changes=changes):
+                    config.write_text(json.dumps(rules), encoding='utf-8')
+                    result = {'logs': logs | changes, 'process_observation': {'status': process}}
+                    evaluate_acceptance(config, result)
+                    self.assertEqual(result['business_acceptance'], expected)
+                    expected_process = process == 'passed' if rules.get('require_stable_process') else None
+                    self.assertEqual(result['acceptance']['stable_process'], expected_process)
 
     def test_immediate_limit_and_changed_pid_have_consistent_failure_stages(self):
         for early_limit in [True, False]:
@@ -372,6 +427,68 @@ class CliTests(unittest.TestCase):
         self.assertEqual(info['bundle'], 'com.example.app')
         self.assertEqual(len(info['sha256']), 64)
         self.assertIn('not locally verified', info['signature'])
+
+    def test_invalid_acceptance_prevents_all_device_work(self):
+        config = self.root / 'acceptance.json'
+        target = ['--ability', 'EntryAbility', '--module', 'entry']
+        for name, command, value in [
+            ('run', ['run', '--hap', str(self.hap), *target], '{}'),
+            ('launch', ['launch', '--capture', *target], '{"required_log_pattern": ["ready"]}'),
+            ('logs', ['logs', 'capture'], '{"forbidden_log_patterns": ["["]}'),
+        ]:
+            config.write_text(value)
+            out = self.root / name
+            with self.subTest(name=name), patch('ark_device.cli.Hdc') as adapter, \
+                    patch('ark_device.cli.capture_session') as capture, contextlib.redirect_stdout(io.StringIO()):
+                adapter.side_effect = AssertionError('HDC called before validating acceptance')
+                code = main([*command, '--bundle', 'com.example.app', '--acceptance', str(config),
+                             '--output', str(out)])
+                adapter.assert_not_called()
+                capture.assert_not_called()
+                self.assertEqual(code, 1)
+                report = json.loads((out / 'report.json').read_text(encoding='utf-8'))
+                self.assertEqual(report['error']['code'], 'INVALID_ACCEPTANCE_CONFIG')
+                self.assertEqual(report['business_acceptance'], 'not-run')
+                self.assertEqual(report['commands'], [])
+
+    def test_launch_requires_capture_for_acceptance(self):
+        config = self.root / 'acceptance.json'
+        config.write_text('{"require_stable_process": true}')
+        with patch('ark_device.cli.Hdc') as adapter, contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit) as caught:
+            adapter.side_effect = AssertionError('launch without capture would ignore acceptance')
+            main(['launch', '--bundle', 'com.example.app', '--module', 'entry', '--ability', 'EntryAbility',
+                  '--acceptance', str(config), '--output', str(self.root / 'out')])
+        self.assertEqual(caught.exception.code, 2)
+        adapter.assert_not_called()
+
+    def test_capture_uses_original_rules_and_distinguishes_tool_success(self):
+        config = self.root / 'acceptance.json'
+        config.write_text('{"required_log_patterns": ["missing"]}')
+        out = self.root / 'out'
+
+        def collect(hdc, bundle, seconds, limit, directory, result, launch, **kwargs):
+            config.write_text('{"required_log_patterns": ["ready"]}')
+            log = directory / 'target.log'
+            log.write_text('ready')
+            result['logs'] = {'status': 'passed', 'lines': 1, 'truncated': False,
+                              'device_dropped_lines_observed': 0, 'path': str(log)}
+
+        with patch('ark_device.cli.Hdc') as adapter, patch('ark_device.cli.capture_session', side_effect=collect), \
+                contextlib.redirect_stdout(io.StringIO()):
+            adapter.return_value.call.return_value = 'synthetic'
+            adapter.return_value.select.return_value = adapter.return_value.device = 'test-device'
+            adapter.return_value.evidence = []
+            code = main(['logs', 'capture', '--bundle', 'com.example.app', '--acceptance', str(config),
+                         '--output', str(out)])
+        report = json.loads((out / 'report.json').read_text(encoding='utf-8'))
+        self.assertEqual(code, 0)
+        self.assertEqual(report['status'], 'passed')
+        self.assertEqual(report['business_acceptance'], 'failed')
+        self.assertEqual(report['acceptance']['missing_required'], ['missing'])
+        markdown = (out / 'report.md').read_text(encoding='utf-8')
+        self.assertIn('Status: failed', markdown)
+        self.assertNotIn('does not run business assertions', markdown)
 
     def test_target_mismatch_prevents_any_hdc_operation(self):
         out = self.root / 'evidence'

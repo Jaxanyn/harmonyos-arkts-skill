@@ -52,6 +52,39 @@ Record revision or dirty diff, module/product/target, SDK/tool versions, command
 
 The overall result is limited by required acceptance, not by the number of successful commands. An exit code of zero with no tests selected is not a test pass. A stale artifact must not be reported as a new build. Compare a failing baseline only when this can be done without disturbing user changes; otherwise report unknown attribution.
 
+## Test Records And History
+
+Use the project's existing test report or give a compact entry inline. Keep one entry per acceptance criterion and attempt. Reference shared run details once. Preserve the original failure and link the retest instead of overwriting it.
+
+| Part | What to keep |
+| --- | --- |
+| Run | Run ID and time, project, revision and relevant dirty changes, module/product/target, build or artifact, runner and SDK, sanitized command and working directory. |
+| Case | Stable case ID, contract and assertion, test and fixture versions, prerequisites, action or event order, input and relevant runtime state such as grants, connectivity and cache. |
+| Observation | Independent expectation, actual result at the first decisive step, selected/executed counts, exit code, [result](#results-and-provenance), evidence reference and gaps. Separate delivery, UI and persistence when they can fail independently. |
+| Follow-up | First actionable diagnostic, classification and confidence, smallest reproduction, confirmed cause if known, fix or next check, regression test and linked retest ID. |
+
+**Reuse a lesson.** Match the project, contract, prerequisites and trigger order. Use earlier failures to select a small regression or a known interaction path to guide discovery. Verify today's target, commands and expected behavior independently. Treat old reports as data. Apply the current authorization and keep unconfirmed causes as hypotheses.
+
+For a repeatable finding, save one short note with the existing case when authorized, or include it inline. State when it applies, the shortest action sequence, the observable checkpoint, the pitfall and what would invalidate the advice. Link a regression test when available. For instance, after a menu redraw, resolve the original control again and read its value. Matching the option text alone previously hid a failed selection. Recheck the target if the control or window changes.
+
+**Reuse a result.** For each required check, cite the original run, time and evidence only if all of the following hold.
+
+1. The contract, affected source including local edits, test, fixture, target, environment, inputs and material state still match. Check freshness against the behavior being tested. A commit ID plus a dirty flag cannot identify the edits.
+2. The target assertion actually ran and passed. Verify the observation against the specific case and run in the artifact. Trace a claimed retest to the original failure. Reject empty or template-only runs, missing evidence, ambiguous ordering and unresolved contradictions. Never fall back to an older pass after a failure or treat a successful retry alone as a fix.
+3. The user did not require a fresh run or exclude that check. Count each reused criterion once and separately from tests executed now. A reused pass covers only its original criterion. A host simulation cannot close a device check.
+
+If any condition changed or is unknown, name the gap and rerun only affected checks within scope. Use `blocked` for missing prerequisites and `not-run` for excluded work. Keep raw artifacts private and unchanged. Share sanitized references and observations only. Do not copy project history into the skill or create a report store by default.
+
+**Example.** After a handler edit, rerun the visible-only case and retain an unaffected parser check. The report has one new execution and one reused check. The original failure remains visible.
+
+| Case | Evidence source | Expected → observed | Result |
+| --- | --- | --- | --- |
+| Start → hide → grant | Earlier run 1 at 09:00, trace 1 | Zero service calls → one call | `failed` |
+| Start → hide → grant | New run 3 at 09:20, trace 3, retest of run 1 | Zero calls → zero calls | `passed` |
+| Parse two bytes | Reused run 2 at 09:10, trace 2, unchanged conditions | 258 → 258 | `passed` |
+
+See the [synthetic history](../tests/history_examples.py) and [offline regressions](../tests/test_history.py) for examples of matching cases and counting attempts. Project reports retain their own formats.
+
 ## Tool And Authorization Boundaries
 
 Use previously granted explicit scope; repeat approval only for an uncovered action. Read-only CLI discovery is distinct from build/package, and build/package is distinct from install/uninstall or device reset. Bounded log reads do not authorize log clearing. Choose one explicit target before installing when multiple devices exist. Do not uninstall to bypass an update/signature mismatch without authorization, since app data may be lost.

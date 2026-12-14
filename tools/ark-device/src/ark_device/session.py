@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import time
+from typing import NamedTuple
 
 from .hdc import DeviceError
 from .process import Capture
@@ -167,28 +168,70 @@ def capture_coverage(logs):
     return 'bounded-window'
 
 
-def evaluate_acceptance(path, result):
-    if not path:
-        return
+class _Acceptance(NamedTuple):
+    stable: bool
+    required: tuple[re.Pattern[str], ...]
+    forbidden: tuple[re.Pattern[str], ...]
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'Duplicate acceptance field')
+    return fields
+
+
+def load_acceptance(path):
+    """Validate once before any build or device operation and freeze this run's rules."""
+    if path is None:
+        return None
     try:
-        config = json.loads(Path(path).read_text(encoding='utf-8'))
-        required = config.get('required_log_patterns', [])
-        forbidden = config.get('forbidden_log_patterns', [])
-        stable = config.get('require_stable_process', False)
-        if (not isinstance(config, dict) or not isinstance(required, list) or not isinstance(forbidden, list) or
-                not isinstance(stable, bool) or len(required) > 10 or len(forbidden) > 10 or
-                any(not isinstance(item, str) or not 1 <= len(item) <= 256 for item in required + forbidden)):
-            raise ValueError
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'Acceptance config must use bounded JSON string pattern lists') from error
+        config = json.loads(Path(path).read_text(encoding='utf-8-sig'), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as error:
+        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'Cannot read acceptance config as UTF-8 JSON') from error
+    allowed = {'require_stable_process', 'required_log_patterns', 'forbidden_log_patterns'}
+    if not isinstance(config, dict) or config.keys() - allowed:
+        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'Expected a JSON object with only these fields: ' +
+                          ', '.join(sorted(allowed)))
+    stable = config.get('require_stable_process', False)
+    if not isinstance(stable, bool):
+        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'require_stable_process must be a boolean')
+
+    def patterns(field):
+        items = config.get(field, [])
+        if not isinstance(items, list) or len(items) > 10:
+            raise DeviceError('INVALID_ACCEPTANCE_CONFIG', f'{field} must be a list of at most 10 patterns')
+        compiled = []
+        for index, item in enumerate(items):
+            if not isinstance(item, str) or not item.strip() or len(item) > 256:
+                raise DeviceError('INVALID_ACCEPTANCE_CONFIG',
+                                  f'{field}[{index}] must be a nonblank string of at most 256 characters')
+            try:
+                compiled.append(re.compile(item))
+            except (re.error, ValueError, OverflowError, RecursionError) as error:
+                raise DeviceError('INVALID_ACCEPTANCE_CONFIG', f'Invalid regex in {field}[{index}]') from error
+        return tuple(compiled)
+
+    required = patterns('required_log_patterns')
+    forbidden = patterns('forbidden_log_patterns')
+    if not (stable or required or forbidden):
+        raise DeviceError('INVALID_ACCEPTANCE_CONFIG', 'Enable require_stable_process or specify a log pattern')
+    return _Acceptance(stable, required, forbidden)
+
+
+def evaluate_acceptance(path, result):
+    # Direct callers can still supply a file. Both CLIs pass the validated snapshot.
+    rules = path if isinstance(path, _Acceptance) else load_acceptance(path)
+    if rules is None:
+        return
     logs = result.get('logs', {})
     coverage = capture_coverage(logs)
     text = Path(logs['path']).read_text(encoding='utf-8')
-    missing = [item for item in required if not re.search(item, text)]
-    present = [item for item in forbidden if re.search(item, text)]
-    process_ok = not stable or result.get('process_observation', {}).get('status') == 'passed'
+    missing = [item.pattern for item in rules.required if not item.search(text)]
+    present = [item.pattern for item in rules.forbidden if item.search(text)]
+    process_ok = result.get('process_observation', {}).get('status') == 'passed' if rules.stable else None
     result['business_acceptance'] = ('blocked' if coverage != 'bounded-window' else
-                                     'failed' if missing or present or not process_ok else 'passed')
+                                     'failed' if missing or present or process_ok is False else 'passed')
     result['acceptance'] = {'coverage': coverage, 'missing_required': missing, 'present_forbidden': present,
                             'stable_process': process_ok, 'scope': 'declared no-UI log and process assertions only'}
 
@@ -222,7 +265,7 @@ def save_report(directory, result, evidence, device):
              'These are observed signals, not confirmed root causes or a business verdict.',
              '', '## Business acceptance', '',
              f"Status: {result.get('business_acceptance', 'not-run')}.",
-             'This CLI does not run business assertions. Record each scenario, expected/actual result, evidence and cleanup in a companion acceptance report; preserve this raw report.']
+             'Scope: declared log and process assertions only. UI and end-to-end behavior require separate evidence.']
     categories = diagnostics.get('categories', {})
     if categories:
         rows += ['', '## Diagnostic candidates', '']

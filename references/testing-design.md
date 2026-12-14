@@ -20,16 +20,26 @@ Use disposable data and existing injection points. Reset singleton state, listen
 
 ## Async And Lifecycle
 
-Control clocks, events, and Promise completion order through project-supported facilities. Assert transitions after explicit completion signals; use bounded condition waits for real runtime behavior. Fixed sleeps, unlimited polling, and retries until green hide defects.
+Identify the [operation policy](async-data-consistency.md#operation-identity-and-state) first. The two A/B checks below assume B supersedes A. Shared reads, ordered writes and work that survives page hiding have different contracts. Control clocks, events and Promise settlement with existing test facilities. Use bounded condition waits for real runtime behavior. Avoid fixed sleeps and retries until green.
+
+1. **Capture before dispatch.** Subscribe or mark the current position in the event stream before acting once. Keep events emitted during dispatch, even before the waiter starts. Ignore earlier entries without clearing other consumers' history.
+2. **Match the operation.** Check the owner instance, request, source and event kind using available identifiers or a request-scoped callback. An older request can emit identical text after the action. Use one deadline across unrelated events. If attribution is impossible, mark that check `blocked`. A reliable violation of a contractual deadline is `failed`.
+3. **Observe the effect.** Keep the first matching terminal outcome, including failure. Check the actual state or side effect independently. Record writes and calls after each controlled completion so a later update cannot hide a transient error. Release owned listeners and timers even on failure.
 
 | Contract | Controlled sequence | Observable assertion |
 | --- | --- | --- |
-| Latest request wins | Start A, start B, complete B, complete A | B remains visible; A's cleanup cannot clear B's pending state. |
-| Disposal ends ownership | Start work, dispose owner, complete work | No state revival or new subscription; owned resources remain released. |
+| B still pending | Start A then B. Resolve A in one run and reject A in another before B finishes. | Check A's caller receives its contracted outcome, B is still loading and A caused no page write. Then settle B and verify its result and cleanup. |
+| B already settled | Start A then B. Settle B first. Repeat with A resolving and A rejecting last. | B's result or error remains visible. A cannot change it or end loading again. Verify A's own rejection separately when promised to callers. |
+| Visible-only, multi-stage action | Hide during permission or service work. Settle while hidden, after showing alone, and after explicitly starting B on re-entry. | Showing alone starts nothing. A late grant cannot start the service. Late denial, rejection or service completion cannot update the page or clean up B. |
+| Disposal ends ownership | Destroy the owner during each phase, then deliver its callback. | No new work, page writes or subscriptions. A replacement instance cannot receive its predecessor's result. |
 | Partial initialization cleans up | Acquire first resource, fail the next acquisition | First resource released once; retry does not duplicate ownership. |
 | Retry is bounded | Supply eligible failures under a controlled clock | Attempts stop at the contract limit; ineligible failures are not retried. |
 
-For flaky tests, retain the failing sequence, environment and any random seed. Distinguish shared state, timing assumptions, external-service instability and a product race. Repeated execution is justified to reproduce a timing defect, not to erase a failure from the report.
+Include a current success and a current failure to catch tests that discard every callback. Check API-specific errors, the caller's Promise contract and each operation's own cleanup separately from page delivery. Handle rejections at fire-and-forget boundaries. Claim cancellation only with direct evidence from the underlying operation.
+
+For flaky tests, retain the failing sequence, environment and any random seed. Distinguish shared state, timing assumptions, external-service instability and a product race. Repeat runs to reproduce a defect and keep the original failure in the report.
+
+The [host examples](../tests/async_lifecycle_examples.py) and [offline regressions](../tests/test_async_lifecycle.py) demonstrate controlled sequences on synthetic inputs. Keep application tests in the project's existing runner.
 
 ## Prove Sensitivity
 

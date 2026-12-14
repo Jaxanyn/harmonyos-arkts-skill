@@ -12,7 +12,7 @@ State the selected scope and execution boundary. Honor a user-supplied time or c
 
 1. Map each relevant module/flow to its contract, existing tests, feasible environment and gaps. Avoid rescanning known facts.
 2. Establish a baseline with the applicable existing tests. Record actual selected/executed cases, not just exit status. Separate template-only results, baseline failures and environment blockers. Do not disturb user changes to recreate history.
-3. Rank targets by user impact, failure likelihood and missing evidence: data loss, crashes and broken core flows first; then async ownership, caches, parsing, permissions and recovery as applicable. Explain priorities without inventing numerical risk scores.
+3. Rank targets by user impact, failure likelihood and missing evidence. Prioritize data loss, crashes and broken core flows, then async ownership, caches, parsing, permissions and recovery as applicable. Use [previous failures](verification.md#test-records-and-history) to select relevant regressions. Count a historical bug as reproduced only after observing it on the current target. Explain priorities without inventing numerical risk scores.
 4. Add and execute focused tests using [test design](testing-design.md) and [HarmonyOS testing](testing-harmony.md). Continue independent work if one environment is blocked. Deduplicate findings with the same root cause; do not broaden into production fixes unless authorized.
 5. Stop after the declared pass/budget or when selected targets have evidence or named blockers. Report the most valuable next untested boundary rather than claiming the project is bug-free.
 

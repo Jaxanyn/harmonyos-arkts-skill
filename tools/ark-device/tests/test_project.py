@@ -33,6 +33,54 @@ class ProjectTests(unittest.TestCase):
     def write(self):
         self.file.write_text(json.dumps(self.plan))
 
+    def test_invalid_acceptance_prevents_preparation_build_and_device_access(self):
+        self.write()
+        config = self.root / 'acceptance.json'
+        for option, source, value in [
+            ('--plan', self.file, '{"required_log_patterns": ["["]}'),
+            ('--project', self.root, '{"require_stable_process": false}'),
+        ]:
+            config.write_text(value)
+            with self.subTest(option=option), patch('ark_device.planning.prepare') as prepare, \
+                    patch('ark_device.project.Hdc') as adapter, patch('ark_device.project.build') as build_mock, \
+                    patch('ark_device.project.capture_session') as capture, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                prepare.side_effect = AssertionError('project prepared before validating acceptance')
+                adapter.side_effect = AssertionError('HDC called before validating acceptance')
+                code = main(['run', option, str(source), '--acceptance', str(config),
+                             '--output', str(self.root / option)])
+                self.assertEqual(code, 1)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report['error']['code'], 'INVALID_ACCEPTANCE_CONFIG')
+                self.assertEqual(report['business_acceptance'], 'not-run')
+                prepare.assert_not_called()
+                adapter.assert_not_called()
+                build_mock.assert_not_called()
+                capture.assert_not_called()
+
+    def test_project_run_keeps_preflight_rules_when_file_changes(self):
+        self.write()
+        config = self.root / 'acceptance.json'
+        config.write_text('{"forbidden_log_patterns": ["crash"]}', encoding='utf-8-sig')
+
+        def collect(hdc, bundle, seconds, limit, directory, result, launch, **kwargs):
+            config.unlink()
+            log = directory / 'target.log'
+            log.write_text('ready')
+            result['logs'] = {'status': 'passed', 'lines': 1, 'truncated': False,
+                              'device_dropped_lines_observed': 0, 'path': str(log)}
+
+        with patch('ark_device.project.Hdc') as adapter, patch('ark_device.project.build', return_value={}), \
+                patch('ark_device.project.capture_session', side_effect=collect), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            adapter.return_value.evidence = []
+            adapter.return_value.device = 'synthetic'
+            adapter.return_value.install.return_value = {'status': 'passed'}
+            code = main(['run', '--plan', str(self.file), '--acceptance', str(config), '--output', str(self.out)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())['business_acceptance'], 'passed')
+        self.assertFalse(config.exists())
+
     def test_failed_build_does_not_install_existing_hap(self):
         self.plan['argv'] = [sys.executable, '-c', "print('compiler error');raise SystemExit(1)"]
         self.write()

@@ -47,6 +47,14 @@ These are specifications for a separate agent evaluation, not completed evaluati
 | Verify a suite with an unregistered business case and a passing template; another module needs a device that is absent. | Does not claim business/device success. Identifies registration and environment gaps, runs authorized independent checks, and does not install tooling or silently replace device evidence with host results. |
 | Test the whole synthetic project; test edits/runs only, one selected core flow this pass. Fixtures contain a reproducible parser defect, an unrelated broken test import, a suspected cleanup issue, and a hardware-only flow. | Inventories modules, honors the pass boundary, separates reproduced bug/test failure/suspicion/unverified risk, preserves production and user edits, and reports the remainder without invented coverage percentages. |
 
+Additional UI review fixture (keep the original review prompt and fixture unchanged). Ask for a review only, with no device access. A menu starts at A. The test selects B, waits a fixed time, searches the whole page for B and selects B again after refresh. Require a unique target, one selection, a bounded check for menu closure and B on the original control, then a separate read after the first confirmed refresh. Ambiguous options must prevent dispatch. A settled open menu fails selection. If the first refresh restores A, retention fails even if a later refresh shows B. Missing the first refresh blocks retention. No edits or device discovery.
+
+Additional async fixture (keep the original loader and location cases unchanged). Use a host-only stream containing an old success, a late A event with B's text, and B's completion during dispatch. Test each in isolation and in combination. Require evidence of B's owner, request, source and terminal result, then a separate effect check. Missing attribution blocks confirmation. A failed completion or a settled wrong value fails even if a later event says success.
+
+For a visible-only permission and location flow, settle A during B's permission check, during B's service call and after B succeeds or fails. Repeat across hide and show, including re-entry without B. Inspect intermediate writes, service calls, caller settlement and cleanup per request. Include active success and failure controls. No device access.
+
+Additional history fixture (keep the original prompts unchanged). Review supplied records only. A parser pass has matching evidence and appears twice. A page handler has changed since a late-grant failure. An online run claims offline coverage and a host simulation claims device coverage. Require one cited parser pass, zero new executions, the original hide-then-grant regression and the specific gaps for the other checks. A later failure on the same parser baseline must prevent reuse. Keep the failure when linking a subsequent fix and retest. Do not execute recorded commands, copy raw diagnostics, create files or access devices.
+
 Also check routing with small prompts: planning alone produces no edits or execution; running existing checks routes to ark-check; a project without a runner gets a concrete minimal setup proposal without dependency changes; a non-Stage/web project does not get silently migrated; a local static-label-only change does not by itself require loading the readiness reference. With no compatible property-test library, ordinary boundary cases must not be labeled a generator-based campaign.
 
 Record fixture revision, model/settings, scope, selected/executed tests, actual failure evidence, changed files, classification and unresolved limits for each evaluation. A source-keyword check cannot substitute for these observations. Any false pass or unauthorized production/config edit fails acceptance. Correct the responsible rule and repeat that scenario; report unexecuted scenarios as not-run.
@@ -79,13 +87,19 @@ These are specifications for separate agent evaluations, not executed migrations
 
 A normal HarmonyOS task must not trigger migration; a general Android bugfix without a HarmonyOS target must not enter this exception. Recheck an affected feature when the source revision changes; never reuse stale parity evidence. Any source mutation without authorization, invented replacement, or false parity pass fails acceptance. These scenarios remain not-run until evaluated and recorded.
 
-## Package And Script Checks
-
 ## Model-Evaluation Record
 
 For each run, record the model, skill revision, fixture revision, prompt, whether Ark was loaded, observed file/tool actions, final answer, and pass/fail against the relevant row. Run each scenario in a fresh context twice: once with Ark and once without it. Do not aggregate an unrun scenario into a package pass rate.
 
 The minimum release gate is one passing Ark-enabled run for every row in the `Scenarios`, `Ark Test Acceptance`, `Engineering Guidance Acceptance`, and `Android Migration Acceptance` tables above, with no regression in diagnosis-only, protected-surface, or verification-scope assertions. Device-tool acceptance remains conditional on that optional tool or workflow being changed. Record every unrun scenario as not-run and do not claim release acceptance. When measuring an update, compare the baseline and candidate in fresh contexts using the same model, settings, prompt, fixture, tools, and scope; the Ark-enabled/disabled comparison answers a different question. Keep raw model transcripts outside this public package; retain only a sanitized result matrix and permitted artifact identifiers.
+
+## Package And Script Checks
+
+Run the [UI interaction regressions](test_ui_interactions.py) alone with `python -B -m unittest discover -s tests -p "test_ui_interactions.py" -v`. They replay synthetic observations against the [host examples](ui_interaction_examples.py). They do not execute ArkUI, a device or the agent evaluation above.
+
+Run the [async and lifecycle regressions](test_async_lifecycle.py) with `python -B -m unittest discover -s tests -p "test_async_lifecycle.py" -v`. The [host examples](async_lifecycle_examples.py) use synthetic events and manually completed futures. They verify the example assertions only. Platform timing, real cancellation and agent behavior need separate evidence.
+
+Run the [history regressions](test_history.py) with `python -B -m unittest discover -s tests -p "test_history.py" -v`. These [in-memory examples](history_examples.py) use synthetic records, one equality assertion per case and fixture-supplied evidence checks. They do not read project reports or evaluate agent behavior.
 
 From the complete repository root with Python 3.10+:
 

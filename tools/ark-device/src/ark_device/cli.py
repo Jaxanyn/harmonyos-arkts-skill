@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from .hdc import DeviceError, Hdc, identifier, inspect_hap
-from .session import capture_session, evaluate_acceptance, save_report
+from .session import capture_session, evaluate_acceptance, load_acceptance, save_report
 
 
 def bounded_float(value):
@@ -72,16 +72,20 @@ def parser():
             command.add_argument("--level", type=log_level, help="comma-separated HiLog levels, for example E,W")
             command.add_argument("--tag", type=log_tags, help="comma-separated HiLog tags, up to 10")
             command.add_argument("--regex", type=log_regex, help="HiLog regular expression, up to 256 characters")
-            command.add_argument('--acceptance', type=Path, help='JSON no-UI assertions for logs and stable process')
+            command.add_argument('--acceptance', type=Path,
+                                 help='JSON log and process assertions (launch requires --capture)')
     return root
 
 
 def main(argv=None):
-    args = parser().parse_args(argv)
+    root = parser()
+    args = root.parse_args(argv)
+    if args.command == 'launch' and args.acceptance is not None and not args.capture:
+        root.error('launch --acceptance requires --capture')
     result = {"schema_version": 1, "operation": args.command,
               "started_at": datetime.now(timezone.utc).isoformat(), "status": "failed",
               "business_acceptance": "not-run", "limitations": [
-                  "No UI, map, offline or business assertions performed",
+                  "Acceptance covers only declared log and process assertions. UI behavior is untested.",
                   "No IDE process inspection; this invocation uses command-line tools only",
                   "No uninstall, data reset or automatic rollback; launched apps are left running",
                   "A timed-out or cancelled install may still finish on device; inspect before retry",
@@ -97,6 +101,7 @@ def main(argv=None):
         else:
             directory = Path(tempfile.mkdtemp(prefix="ark-device-"))
         owns_directory = True
+        acceptance = load_acceptance(getattr(args, 'acceptance', None))
         if hasattr(args, "bundle"):
             identifier(args.bundle, "bundle")
             result["bundle"] = args.bundle
@@ -139,7 +144,7 @@ def main(argv=None):
                 launch = (lambda: hdc.launch(args.bundle, args.ability, args.module)) if args.command != "logs" else None
                 capture_session(hdc, args.bundle, args.seconds, args.max_bytes, directory, result, launch,
                                 levels=args.level, tags=args.tag, regex=args.regex)
-                evaluate_acceptance(args.acceptance, result)
+                evaluate_acceptance(acceptance, result)
         result["status"] = "passed"
         code = 0
     except KeyboardInterrupt:

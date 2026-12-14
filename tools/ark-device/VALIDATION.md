@@ -2,6 +2,14 @@
 
 Date: 2026-09-10. This is a scoped observation, not an all-device compatibility claim.
 
+## Local acceptance regression (2026-12-14)
+
+The working-tree source passed 66 tests on Windows with Python 3.13.14. These checks used synthetic projects, mocked device calls and the local DevEco JSON5 parser. No HDC process or physical device was used. The installed CLI and earlier hardware results were left unchanged.
+
+The regression cases reject empty or invalid rules before preparing a build or contacting a device, require capture for launch assertions, and keep the validated rules if the file changes during collection. They also check that a successful tool operation can report a failed assertion. See [no-UI acceptance](README.md#无界面验收) for the result fields.
+
+Both the baseline (`3866841`) and the candidate passed the original 59 tests. With the same expanded suite, the baseline passed 59 of 66 and the candidate passed all 66. Seven test methods exposed gaps in the baseline, including invalid configurations reaching the mocked adapter and acceptance rules changing during capture.
+
 ## 0.1.2 follow-up
 
 `0.1.2` keeps large project-run evidence beside the project instead of relying on the system temporary drive. It adds device-side HiLog level/tag/regex filters, diagnostic candidate categories, and declared no-UI acceptance (`require_stable_process`, required log patterns, forbidden log patterns). A filtered stream with zero matching lines is not reported as a collector failure; it remains incomplete evidence. The source suite has 59 passing tests. A full project build/install/launch/capture passed on the same Windows host and USB device after the evidence-directory change; high-volume unfiltered capture observed device log drops, so no-error conclusions remain blocked until a low-noise capture completes.
@@ -10,16 +18,16 @@ YinMap then completed the low-noise physical acceptance on the same host and USB
 
 ## Current acceptance summary
 
-This table supersedes historical counts and pending items below. Evidence is scoped to the current source, one Windows host/toolchain and one USB device. Optional tooling is separate from the Ark skill package.
+The automated results cover the local source. Device and packaging rows describe earlier runs and do not establish device coverage for the local acceptance changes.
 
 | Evidence level | Scope | Current result / limit |
 | --- | --- | --- |
-| Automated | Standard-library tool suite | 53 tests passed; synthetic commands/fixtures, not hardware. Automatic-plan fixtures use the installed JSON5 parser and may skip where unavailable |
-| Automated | Skill package | 16 passed, 1 symlink-capability skip; privacy and diff checks passed |
+| Automated | Standard-library tool suite | 66 tests passed with synthetic commands and fixtures. Automatic-plan fixtures use the installed JSON5 parser and may skip where unavailable |
+| Automated | Skill package | 59 passed, 1 symlink-capability skip. Privacy and diff checks passed |
 | Device | Two Stage projects, different entry/Ability names, one with local HAR dependencies | Automatic target discovery, incremental build, signed installation, launch and bounded logs passed without project-specific runner edits; not clean-build reproducibility |
 | Device | Failure and recovery reports | Log byte cap, controlled process exit, changed PID, relaunch passed; early byte-cap and changed-PID status defects fixed |
 | Earlier device evidence | Offline stream/reconnect, log SIGINT cancellation, signature rejection | Observed in earlier runs, not all repeated on the latest revision; no claim of physical build/install interruption |
-| Bounded business evidence | First project: selected offline queries, persistence/cleanup, map samples; second project: local geometries and filter counts | Limited scenarios only; SDK and sample-data warnings remain independent. Raw CLI business_acceptance stays not-run; companion reports hold manual assertions |
+| Bounded business evidence | First project: selected offline queries, persistence/cleanup, map samples; second project: local geometries and filter counts | Companion reports hold manual assertions. The CLI field `business_acceptance` covers only declared process and log assertions and stays `not-run` when none were executed |
 | Synthetic only / gaps | Build/install cancellation retention, multi-device selection ambiguity, recognized device-drop warnings | No simultaneous physical devices or forced real install cancellation; detected zero loss does not prove every event was logged |
 | Not verified | Spontaneous startup crash/stack diagnosis, other OS/SDK combinations, multi-HAP/HSP deployment, complete business suites, real Android migration, model behavior evaluations | Remain separate acceptance tasks |
 | Packaging | 0.1.1 wheel built offline and installed in an isolated environment | Nine runtime files match source bytes, including prepare.cjs; both entrypoints, all 53 installed-package tests, pip check and real-project read-only preparation passed. No publication or common-environment installation; old 0.1.0 retained |

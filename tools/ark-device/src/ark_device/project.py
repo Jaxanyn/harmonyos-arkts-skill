@@ -10,7 +10,7 @@ import tempfile
 from .cli import bounded_float, byte_limit, log_level, log_regex, log_tags
 from .hdc import DeviceError, Hdc, inspect_hap
 from .process import CommandCancelled, execute
-from .session import capture_session, evaluate_acceptance, save_report
+from .session import capture_session, evaluate_acceptance, load_acceptance, save_report
 
 
 def inspect_project(root):
@@ -155,6 +155,7 @@ def main(argv=None):
             result.update(inspect_project(args.project), status='passed')
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
+        acceptance = load_acceptance(args.acceptance) if args.command == 'run' else None
         if args.command == 'prepare' or args.project:
             from .planning import prepare
             plan = prepare(args.project, **{k: getattr(args, k) for k in ('deveco', 'product', 'module', 'target', 'ability', 'hap')})
@@ -191,7 +192,7 @@ def main(argv=None):
         capture_session(hdc, plan['bundle'], args.seconds, args.max_bytes, directory, result,
                         lambda: hdc.launch(plan['bundle'], plan['ability'], plan['module']),
                         levels=args.level, tags=args.tag, regex=args.regex)
-        evaluate_acceptance(args.acceptance, result)
+        evaluate_acceptance(acceptance, result)
         result['status'] = 'passed'
         code = 0
     except KeyboardInterrupt:
